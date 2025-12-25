@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ghost-Link v8.5 | Developed by FARIS</title>
+    
+    <link rel="manifest" href="data:application/manifest+json,{'name':'GhostLink','short_name':'GhostLink','start_url':'.','display':'standalone','background_color':'#050505','theme_color':'#00ff41'}">
+    <meta name="theme-color" content="#00ff41">
+
+    <style>
+        body {
+            background-color: #050505; color: #00ff41;
+            font-family: 'Courier New', monospace;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; margin: 0; padding: 10px; overflow-x: hidden;
+        }
+
+        #disclaimer-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9999; display: flex; 
+            flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 20px; box-sizing: border-box;
+        }
+
+        #display-panel {
+            width: 95%; max-width: 500px;
+            background: rgba(10, 10, 10, 0.9); border: 2px solid #00ff41;
+            padding: 15px; text-align: center; border-radius: 8px;
+            position: relative; z-index: 2;
+        }
+
+        #camera-container {
+            width: 100%; height: 200px; background: #000;
+            margin-bottom: 15px; overflow: hidden; position: relative;
+            border: 1px solid #333;
+        }
+
+        video {
+            width: 100%; height: 100%; object-fit: cover;
+            filter: invert(100%) hue-rotate(180deg) saturate(200%) contrast(150%);
+            opacity: 0.7;
+            transition: filter 0.5s;
+        }
+
+        .night-vision {
+            filter: grayscale(100%) contrast(150%) brightness(0.8) hue-rotate(120deg) !important;
+        }
+
+        .thermal-dot {
+            position: absolute; width: 40px; height: 40px;
+            background: radial-gradient(circle, rgba(255,255,0,0.8) 0%, rgba(255,0,0,0.5) 50%, transparent 100%);
+            filter: blur(5px); border-radius: 50%; display: none;
+        }
+
+        #visualizer { width: 100%; height: 40px; background: #000; margin-bottom: 10px; }
+        .emf-value { font-size: 3em; font-weight: bold; margin: 5px 0; transition: color 0.3s; }
+        
+        button {
+            background: transparent; color: #00ff41; border: 1px solid #00ff41;
+            padding: 12px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 5px;
+            transition: all 0.3s;
+        }
+        button:hover { background: rgba(0, 255, 65, 0.1); }
+        .btn-active { background: #ff0000 !important; color: white !important; }
+        
+        #history {
+            margin-top: 15px; height: 60px; overflow-y: auto;
+            border-top: 1px solid #333; padding: 5px; font-size: 0.7em; color: #888;
+        }
+
+        /* Kredit FARIS */
+        .dev-credit {
+            margin-top: 20px; font-size: 0.6em; letter-spacing: 3px;
+            color: rgba(0, 255, 65, 0.5); border-top: 1px solid #222;
+            padding-top: 10px; width: 100%;
+        }
+
+        #motion-status { font-size: 0.7em; color: #555; margin-top: 5px; }
+        .motion-alert { color: #ff0000 !important; font-weight: bold; }
+
+        /* New Elements */
+        #status-bar {
+            display: flex; justify-content: space-between;
+            font-size: 0.7em; margin-bottom: 10px;
+            padding: 5px 10px; background: rgba(0,0,0,0.5);
+            border-radius: 4px;
+        }
+
+        #evidence-tracker {
+            margin-top: 15px; padding: 10px;
+            border: 1px dashed #333; border-radius: 4px;
+            text-align: left; font-size: 0.8em;
+        }
+
+        .evidence-item {
+            padding: 3px 0; margin: 2px 0;
+            border-left: 3px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .evidence-item.active {
+            border-left-color: #00ff41;
+            background: rgba(0, 255, 65, 0.05);
+        }
+
+        #night-vision-btn {
+            position: absolute; top: 10px; right: 10px;
+            background: rgba(0,0,0,0.7); border: 1px solid #00ff41;
+            color: #00ff41; padding: 5px 10px; cursor: pointer;
+            z-index: 10; font-size: 0.7em;
+        }
+
+        .emf-level-indicator {
+            height: 5px; background: #111; margin: 5px 0;
+            border-radius: 3px; overflow: hidden;
+        }
+
+        .emf-level-fill {
+            height: 100%; width: 0%;
+            background: linear-gradient(to right, #00ff41, #ffff00, #ff0000);
+            transition: width 0.5s;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="disclaimer-overlay">
+        <h1 style="color: red; letter-spacing: 5px;">PERINGATAN</h1>
+        <p style="color: #888; max-width: 400px;">Aplikasi ini mendeteksi frekuensi elektromagnetik dan anomali suara. Kami tidak bertanggung jawab atas fenomena psikologis yang terjadi.</p>
+        <p style="font-size: 0.8em;">Gunakan dengan risiko sendiri.</p>
+        <br>
+        <button onclick="closeDisclaimer()" style="max-width: 200px;">SAYA MENGERTI</button>
+        <p style="font-size: 0.6em; margin-top: 30px; color: #444;">DEVELOPED BY FARIS</p>
+    </div>
+
+    <h2 style="margin: 10px 0;">GHOST-LINK <span style="color:red">ULTIMATE</span></h2>
+
+    <div id="display-panel">
+        <button id="night-vision-btn" onclick="toggleNightVision()">NIGHT VISION: OFF</button>
+        
+        <div id="camera-container">
+            <video id="webcam" autoplay playsinline></video>
+            <div id="thermal-spot" class="thermal-dot"></div>
+        </div>
+
+        <div id="status-bar">
+            <span id="battery">⚡ 100%</span>
+            <span id="timer">00:00:00</span>
+            <span id="signal">📶 5G</span>
+        </div>
+
+        <div class="emf-level-indicator">
+            <div id="emf-level-fill" class="emf-level-fill"></div>
+        </div>
+
+        <canvas id="visualizer"></canvas>
+        <div id="status">SYSTEM READY</div>
+        <div id="motion-status">MOTION SENSOR: STANDBY</div>
+        <div class="emf-value" id="emf-num">0.00</div>
+        <div id="emf-level-text" style="font-size: 0.8em; color: #888;">Level 1 - Normal</div>
+        <div id="message-box" style="font-size: 1.5em; min-height: 40px; color: #fff;">---</div>
+        
+        <button onclick="toggleScan()" id="main-btn">MULAI INVESTIGASI</button>
+        <button onclick="startEVP()" id="evp-btn">REKAM EVP</button>
+        <button onclick="captureAnomaly()" id="capture-btn">CAPTURE ANOMALY</button>
+
+        <div id="evidence-tracker">
+            <strong>EVIDENCE COLLECTED:</strong>
+            <div class="evidence-item" data-type="emf">📡 EMF Level 5</div>
+            <div class="evidence-item" data-type="evp">🎤 EVP Captured</div>
+            <div class="evidence-item" data-type="orb">🔵 Orb Detected</div>
+            <div class="evidence-item" data-type="temp">❄️ Temperature Drop</div>
+        </div>
+
+        <div id="history">
+            <strong>LOG:</strong>
+            <div id="log-content"></div>
+        </div>
+
+        <div class="dev-credit">BUILD VERSION 8.5 | DEV: FARIS</div>
+    </div>
+
+    <script>
+        // ==================== INITIALIZATION ====================
+        function closeDisclaimer() {
+            document.getElementById('disclaimer-overlay').style.display = 'none';
+        }
+
+        // ==================== DATABASES ====================
+        const SPIRIT_DB = {
+            low: ["Ada", "Dingin", "Gelap", "Mendengar", "Sunyi", "Disini", "Tunggu", "Dengar"],
+            med: ["Siapa itu?", "Jangan pergi", "Melihatmu", "Haus", "Sendiri", "Temanku", "Tolong", "Sakit"],
+            high: ["KELUAR", "DI BELAKANGMU", "PERGI!!", "SAYA DISINI", "MATI", "BERSAMA KAMI", "TERJEBAK", "TERBUNUH"]
+        };
+
+        const EMF_LEVELS = {
+            LEVEL_1: { min: 0, max: 25, color: "#00ff41", desc: "Normal", class: "normal" },
+            LEVEL_2: { min: 25, max: 50, color: "#ffff00", desc: "Anomali Ringan", class: "low" },
+            LEVEL_3: { min: 50, max: 75, color: "#ff9900", desc: "Aktivitas Paranormal", class: "medium" },
+            LEVEL_4: { min: 75, max: 90, color: "#ff3300", desc: "Entitas Terdeteksi", class: "high" },
+            LEVEL_5: { min: 90, max: 100, color: "#ff0000", desc: "BAHAYA!", class: "danger" }
+        };
+
+        const INVESTIGATION_MODES = {
+            STANDARD: { sensitivity: 1, scanSpeed: 2000 },
+            PARANORMAL: { sensitivity: 1.5, scanSpeed: 1000 },
+            DEMONIC: { sensitivity: 2, scanSpeed: 500 }
+        };
+
+        // ==================== GLOBAL VARIABLES ====================
+        let scanning = false;
+        let audioCtx, analyser, dataArray, canvasCtx, noiseNode;
+        let sessionStartTime = 0;
+        let investigationTimer = null;
+        let currentEMF = 0;
+        let highestEMF = 0;
+        let anomalyCount = 0;
+        let nightVision = false;
+        let currentMode = "STANDARD";
+        
+        const emfNum = document.getElementById('emf-num');
+        const msgBox = document.getElementById('message-box');
+        const logContent = document.getElementById('log-content');
+        const thermalSpot = document.getElementById('thermal-spot');
+        const motionDisplay = document.getElementById('motion-status');
+        const timerDisplay = document.getElementById('timer');
+        const batteryDisplay = document.getElementById('battery');
+        const emfLevelFill = document.getElementById('emf-level-fill');
+        const emfLevelText = document.getElementById('emf-level-text');
+        const evidenceItems = document.querySelectorAll('.evidence-item');
+
+        // ==================== AUDIO FUNCTIONS ====================
+        function toggleSpiritBox(isPlay) {
+            if (isPlay && audioCtx) {
+                const bufferSize = 2 * audioCtx.sampleRate,
+                noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate),
+                output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) { output[i] = Math.random() * 2 - 1; }
+                noiseNode = audioCtx.createBufferSource();
+                noiseNode.buffer = noiseBuffer;
+                noiseNode.loop = true;
+                const gainNode = audioCtx.createGain();
+                gainNode.gain.value = 0.02; 
+                noiseNode.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                noiseNode.start();
+            } else if (noiseNode) {
+                noiseNode.stop();
+            }
+        }
+
+        function playAudioEffect(type) {
+            // Create synthetic audio effects
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                if (type === 'static') {
+                    const bufferSize = audioCtx.sampleRate * 0.1; // 0.1 seconds
+                    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    const output = buffer.getChannelData(0);
+                    
+                    for (let i = 0; i < bufferSize; i++) {
+                        output[i] = Math.random() * 2 - 1;
+                    }
+                    
+                    const source = audioCtx.createBufferSource();
+                    source.buffer = buffer;
+                    const gainNode = audioCtx.createGain();
+                    gainNode.gain.value = 0.1;
+                    
+                    source.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+                    source.start();
+                    source.stop(audioCtx.currentTime + 0.1);
+                    
+                } else if (type === 'beep') {
+                    const oscillator = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+                    
+                    oscillator.type = 'sine';
+                    oscillator.frequency.value = 1000;
+                    gainNode.gain.value = 0.05;
+                    
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+                    
+                    oscillator.start();
+                    oscillator.stop(audioCtx.currentTime + 0.05);
+                }
+            } catch (e) {
+                console.log("Audio effect error:", e);
+            }
+        }
+
+        function speak(text, intensity) {
+            if ('speechSynthesis' in window) {
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'id-ID';
+                utter.pitch = intensity === 'high' ? 0.1 : 0.7;
+                utter.rate = 0.8;
+                window.speechSynthesis.speak(utter);
+            }
+        }
+
+        // ==================== MOTION & SENSOR FUNCTIONS ====================
+        window.addEventListener('devicemotion', (event) => {
+            if (!scanning) return;
+            const acc = event.acceleration;
+            const totalMovement = Math.abs(acc.x || 0) + Math.abs(acc.y || 0) + Math.abs(acc.z || 0);
+            if (totalMovement > 1.5) {
+                motionDisplay.innerText = "MOTION DETECTED!";
+                motionDisplay.className = "motion-alert";
+                triggerVibration([100, 50, 100]);
+                addToLog("Motion anomaly detected");
+            } else {
+                motionDisplay.innerText = "MOTION SENSOR: SCANNING...";
+                motionDisplay.className = "";
+            }
+        });
+
+        function triggerVibration(pattern) {
+            if ("vibrate" in navigator) {
+                navigator.vibrate(pattern);
+            }
+        }
+
+        // ==================== CAMERA & VISUALIZATION ====================
+        async function initCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "environment" }, 
+                    audio: true 
+                });
+                document.getElementById('webcam').srcObject = stream;
+                if(!audioCtx) initVisualizer(stream);
+                toggleSpiritBox(true);
+                return stream;
+            } catch (err) { 
+                console.error("Camera error:", err);
+                alert("Butuh izin kamera & mic untuk pengalaman lengkap!");
+                return null;
+            }
+        }
+
+        function initVisualizer(stream) {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioCtx.createMediaStreamSource(stream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 256;
+                source.connect(analyser);
+                
+                const bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                const canvas = document.getElementById('visualizer');
+                canvasCtx = canvas.getContext('2d');
+
+                function draw() {
+                    if (!scanning) return;
+                    
+                    requestAnimationFrame(draw);
+                    analyser.getByteFrequencyData(dataArray);
+                    
+                    canvasCtx.fillStyle = '#000';
+                    canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+                    
+                    const barWidth = (canvas.width / bufferLength) * 2.5;
+                    let barHeight;
+                    let x = 0;
+                    
+                    for(let i = 0; i < bufferLength; i++) {
+                        barHeight = dataArray[i] / 2;
+                        
+                        // Create gradient based on intensity
+                        const gradient = canvasCtx.createLinearGradient(0, canvas.height - barHeight, 0, canvas.height);
+                        gradient.addColorStop(0, '#00ff41');
+                        gradient.addColorStop(0.7, '#ffff00');
+                        gradient.addColorStop(1, '#ff0000');
+                        
+                        canvasCtx.fillStyle = gradient;
+                        canvasCtx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                        x += barWidth + 1;
+                    }
+                }
+                draw();
+            } catch (e) {
+                console.log("Visualizer error:", e);
+            }
+        }
+
+        function toggleNightVision() {
+            const video = document.getElementById('webcam');
+            const btn = document.getElementById('night-vision-btn');
+            nightVision = !nightVision;
+            
+            if (nightVision) {
+                video.classList.add('night-vision');
+                btn.innerText = "NIGHT VISION: ON";
+                btn.style.color = "#ffff00";
+                addToLog("Night vision activated");
+            } else {
+                video.classList.remove('night-vision');
+                btn.innerText = "NIGHT VISION: OFF";
+                btn.style.color = "#00ff41";
+            }
+        }
+
+        // ==================== EMF & SCANNING FUNCTIONS ====================
+        function getEMFLevel(value) {
+            for (const [key, level] of Object.entries(EMF_LEVELS)) {
+                if (value >= level.min && value <= level.max) {
+                    return { key, ...level };
+                }
+            }
+            return EMF_LEVELS.LEVEL_1;
+        }
+
+        function updateEMFDisplay(value) {
+            currentEMF = value;
+            if (value > highestEMF) highestEMF = value;
+            
+            const level = getEMFLevel(value);
+            
+            // Update numeric display
+            emfNum.innerText = value.toFixed(2);
+            emfNum.style.color = level.color;
+            
+            // Update level bar
+            const percentage = ((value - level.min) / (level.max - level.min)) * 100;
+            const totalPercentage = ((value - EMF_LEVELS.LEVEL_1.min) / (EMF_LEVELS.LEVEL_5.max - EMF_LEVELS.LEVEL_1.min)) * 100;
+            emfLevelFill.style.width = `${totalPercentage}%`;
+            
+            // Update level text
+            emfLevelText.innerText = `${level.key.replace('_', ' ')} - ${level.desc}`;
+            emfLevelText.style.color = level.color;
+            
+            // Update evidence tracker
+            if (value >= 90) {
+                evidenceItems[0].classList.add('active');
+            }
+        }
+
+        function runProcess() {
+            if(!scanning) return;
+            
+            // Generate EMF value with some randomness
+            let baseValue = Math.random() * 100;
+            
+            // Add some spikes based on mode
+            if (currentMode === "PARANORMAL") baseValue *= 1.2;
+            if (currentMode === "DEMONIC") baseValue *= 1.5;
+            
+            // Clamp to 0-100
+            baseValue = Math.min(100, Math.max(0, baseValue));
+            
+            updateEMFDisplay(baseValue);
+            
+            // Handle anomalies
+            if(baseValue > 80) {
+                thermalSpot.style.display = "block";
+                thermalSpot.style.left = Math.random() * 80 + "%";
+                thermalSpot.style.top = Math.random() * 80 + "%";
+                
+                // Random chance for orb detection
+                if (Math.random() > 0.7) {
+                    evidenceItems[2].classList.add('active');
+                    addToLog("Visual orb detected");
+                }
+                
+                let word = SPIRIT_DB.high[Math.floor(Math.random() * SPIRIT_DB.high.length)];
+                msgBox.innerText = word;
+                msgBox.style.color = "#ff0000";
+                speak(word, 'high');
+                
+                const time = new Date().toLocaleTimeString();
+                addToLog(`ANOMALY: ${word} (EMF: ${baseValue.toFixed(2)})`);
+                anomalyCount++;
+                
+                // Trigger effects
+                playAudioEffect('static');
+                triggerVibration([200, 100, 200]);
+                
+            } else if(baseValue > 50) {
+                thermalSpot.style.display = "none";
+                let word = SPIRIT_DB.med[Math.floor(Math.random() * SPIRIT_DB.med.length)];
+                msgBox.innerText = word;
+                msgBox.style.color = "#ff9900";
+                
+                // Random chance for EVP
+                if (Math.random() > 0.8) {
+                    evidenceItems[1].classList.add('active');
+                    addToLog("EVP voice captured");
+                }
+                
+                // Random chance for temperature drop
+                if (Math.random() > 0.9) {
+                    evidenceItems[3].classList.add('active');
+                    addToLog("Temperature drop detected");
+                }
+                
+            } else {
+                thermalSpot.style.display = "none";
+                if (Math.random() > 0.7) {
+                    let word = SPIRIT_DB.low[Math.floor(Math.random() * SPIRIT_DB.low.length)];
+                    msgBox.innerText = word;
+                    msgBox.style.color = "#00ff41";
+                }
+            }
+            
+            // Update battery simulation
+            updateBattery();
+            
+            setTimeout(runProcess, currentMode === "DEMONIC" ? 500 : currentMode === "PARANORMAL" ? 1000 : 2000);
+        }
+
+        // ==================== CONTROL FUNCTIONS ====================
+        function toggleScan() {
+            scanning = !scanning;
+            const btn = document.getElementById('main-btn');
+            
+            if(scanning) {
+                sessionStartTime = Date.now();
+                initCamera();
+                btn.innerText = "HENTIKAN INVESTIGASI";
+                btn.classList.add('btn-active');
+                document.getElementById('status').innerText = "INVESTIGATION ACTIVE";
+                
+                // Start timer
+                startTimer();
+                
+                // Reset evidence for new session
+                evidenceItems.forEach(item => item.classList.remove('active'));
+                
+                addToLog("Investigation started");
+                runProcess();
+            } else {
+                btn.innerText = "MULAI INVESTIGASI";
+                btn.classList.remove('btn-active');
+                thermalSpot.style.display = "none";
+                toggleSpiritBox(false);
+                motionDisplay.innerText = "MOTION SENSOR: STANDBY";
+                document.getElementById('status').innerText = "SYSTEM READY";
+                
+                // Stop timer
+                stopTimer();
+                
+                // Save session
+                saveSessionLog();
+                
+                addToLog("Investigation stopped");
+            }
+        }
+
+        function startTimer() {
+            clearInterval(investigationTimer);
+            investigationTimer = setInterval(() => {
+                const elapsed = Date.now() - sessionStartTime;
+                const hours = Math.floor(elapsed / 3600000);
+                const minutes = Math.floor((elapsed % 3600000) / 60000);
+                const seconds = Math.floor((elapsed % 60000) / 1000);
+                
+                timerDisplay.innerText = 
+                    `${hours.toString().padStart(2, '0')}:` +
+                    `${minutes.toString().padStart(2, '0')}:` +
+                    `${seconds.toString().padStart(2, '0')}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(investigationTimer);
+        }
+
+        function updateBattery() {
+            // Simulate battery drain during investigation
+            if (scanning) {
+                const currentBattery = parseInt(batteryDisplay.innerText) || 100;
+                const newBattery = Math.max(1, currentBattery - Math.random() * 0.1);
+                batteryDisplay.innerText = `⚡ ${Math.floor(newBattery)}%`;
+                
+                // Change color based on battery level
+                if (newBattery < 20) {
+                    batteryDisplay.style.color = "#ff0000";
+                } else if (newBattery < 50) {
+                    batteryDisplay.style.color = "#ffff00";
+                }
+            }
+        }
+
+        // ==================== UTILITY FUNCTIONS ====================
+        function addToLog(message) {
+            const time = new Date().toLocaleTimeString();
+            const logEntry = `<div>[${time}] ${message}</div>`;
+            logContent.innerHTML = logEntry + logContent.innerHTML;
+            
+            // Keep log manageable
+            if (logContent.children.length > 10) {
+                logContent.removeChild(logContent.lastChild);
+            }
+        }
+
+        function captureAnomaly() {
+            if (!scanning) {
+                alert("Mulai investigasi terlebih dahulu!");
+                return;
+            }
+            
+            const video = document.getElementById('webcam');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            const ctx = canvas.getContext('2d');
+            
+            // Draw current video frame
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Add anomaly effects
+            if (currentEMF > 50) {
+                // Add green tint for paranormal
+                ctx.fillStyle = 'rgba(0, 255, 65, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Add static noise
+                if (currentEMF > 80) {
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const data = imageData.data;
+                    
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (Math.random() > 0.95) {
+                            data[i] = 255;     // R
+                            data[i + 1] = 255; // G
+                            data[i + 2] = 255; // B
+                        }
+                    }
+                    ctx.putImageData(imageData, 0, 0);
+                }
+            }
+            
+            // Convert to data URL
+            const dataUrl = canvas.toDataURL('image/png');
+            
+            // Create download
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = `anomaly_${Date.now()}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            
+            addToLog("Anomaly captured and saved");
+            playAudioEffect('beep');
+        }
+
+        function saveSessionLog() {
+            const session = {
+                date: new Date().toISOString(),
+                duration: Date.now() - sessionStartTime,
+                maxEMF: highestEMF,
+                anomalyCount: anomalyCount,
+                mode: currentMode,
+                location: "Unknown"
+            };
+            
+            try {
+                localStorage.setItem('ghostlink_last_session', JSON.stringify(session));
+                console.log("Session saved:", session);
+            } catch (e) {
+                console.log("Could not save session:", e);
+            }
+        }
+
+        // ==================== EVP FUNCTION ====================
+        async function startEVP() {
+            if (!scanning) {
+                alert("Mulai investigasi terlebih dahulu!");
+                return;
+            }
+            
+            const btn = document.getElementById('evp-btn');
+            const originalText = btn.innerText;
+            btn.innerText = "RECORDING...";
+            btn.disabled = true;
+            
+            // Simulate recording
+            playAudioEffect('beep');
+            addToLog("EVP recording started (4 seconds)");
+            
+            // Wait 4 seconds
+            await new Promise(resolve => setTimeout(resolve, 4000));
+            
+            // Random chance to capture EVP
+            if (currentEMF > 30 && Math.random() > 0.3) {
+                evidenceItems[1].classList.add('active');
+                const evpWords = ["...disini...", "...lihat...", "...sakit...", "...tolong..."];
+                const word = evpWords[Math.floor(Math.random() * evpWords.length)];
+                addToLog(`EVP captured: "${word}"`);
+                speak(word, 'low');
+                
+                // Show notification
+                msgBox.innerText = `EVP: ${word}`;
+                msgBox.style.color = "#00ff41";
+                setTimeout(() => {
+                    if (scanning) msgBox.innerText = "---";
+                }, 3000);
+            } else {
+                addToLog("EVP recording: No voice detected");
+            }
+            
+            playAudioEffect('beep');
+            btn.innerText = originalText;
+            btn.disabled = false;
+        }
+
+        // ==================== INITIAL SETUP ====================
+        // Set initial battery
+        batteryDisplay.innerText = `⚡ ${Math.floor(Math.random() * 30 + 70)}%`;
+        
+        // Easter egg: Type "FARIS" to unlock developer mode
+        let konamiCode = [];
+        const KONAMI = ['F','A','R','I','S'];
+        document.addEventListener('keydown', (e) => {
+            konamiCode.push(e.key.toUpperCase());
+            if(konamiCode.length > 5) konamiCode.shift();
+            if(konamiCode.join('') === KONAMI.join('')) {
+                unlockDeveloperMode();
+            }
+        });
+
+        function unlockDeveloperMode() {
+            addToLog("DEVELOPER MODE UNLOCKED");
+            currentMode = "DEMONIC";
+            document.getElementById('status').innerText = "DEMONIC MODE ACTIVE";
+            document.getElementById('status').style.color = "#ff0000";
+            
+            // Show hidden message
+            const hiddenMsg = document.createElement('div');
+            hiddenMsg.style.position = 'fixed';
+            hiddenMsg.style.top = '50%';
+            hiddenMsg.style.left = '50%';
+            hiddenMsg.style.transform = 'translate(-50%, -50%)';
+            hiddenMsg.style.backgroundColor = 'rgba(0,0,0,0.9)';
+            hiddenMsg.style.color = '#ff0000';
+            hiddenMsg.style.padding = '20px';
+            hiddenMsg.style.border = '2px solid #ff0000';
+            hiddenMsg.style.zIndex = '1000';
+            hiddenMsg.style.fontSize = '1.5em';
+            hiddenMsg.style.textAlign = 'center';
+            hiddenMsg.innerHTML = '👻 DEVELOPER MODE ACTIVATED<br><small>Maximum sensitivity enabled</small>';
+            document.body.appendChild(hiddenMsg);
+            
+            setTimeout(() => {
+                document.body.removeChild(hiddenMsg);
+            }, 3000);
+            
+            konamiCode = []; // Reset code
+        }
+
+        // ==================== PWA SUPPORT ====================
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(err => {
+                    console.log('ServiceWorker registration failed: ', err);
+                });
+            });
+        }
+
+        // Keep screen awake during investigation
+        let wakeLock = null;
+        async function keepScreenOn() {
+            if ('wakeLock' in navigator && scanning) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch(err) {
+                    console.log("Wake Lock failed:", err.message);
+                }
+            }
+        }
+
+        // Release wake lock when stopping
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release();
+                wakeLock = null;
+            }
+        }
+
+        // Modify toggleScan to handle wake lock
+        const originalToggleScan = toggleScan;
+        toggleScan = function() {
+            if (!scanning) {
+                keepScreenOn();
+            } else {
+                releaseWakeLock();
+            }
+            originalToggleScan();
+        };
+
+        // ==================== LOAD PREVIOUS SESSION ====================
+        window.addEventListener('load', () => {
+            try {
+                const lastSession = localStorage.getItem('ghostlink_last_session');
+                if (lastSession) {
+                    const session = JSON.parse(lastSession);
+                    console.log("Last session loaded:", session);
+                }
+            } catch (e) {
+                console.log("No previous session found");
+            }
+        });
+
+        // ==================== MOBILE ORIENTATION WARNING ====================
+        window.addEventListener('orientationchange', function() {
+            if (Math.abs(window.orientation) === 90) {
+                addToLog("Landscape mode: Optimal for investigation");
+            } else {
+                addToLog("Portrait mode: Switch to landscape for better view");
+            }
+        });
+    </script>
+</body>
+</html>
